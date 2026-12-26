@@ -10,3 +10,8 @@ reportlab==5.0.1
 # AI providers (only the one you configure is used)
 anthropic==2.23.0
 openai==3.74.1
+# Online deployment (Render + PostgreSQL)
+gunicorn==23.0.0
+whitenoise==6.11.0
+dj-database-url==3.0.1
+psycopg[binary]>=3.2,<4

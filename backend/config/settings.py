@@ -6,6 +6,7 @@ import os
 from datetime import timedelta
 from pathlib import Path
 
+import dj_database_url
 from dotenv import load_dotenv
 
 BASE_DIR = Path(__file__).resolve().parent.parent
@@ -23,6 +24,12 @@ def env_bool(key, default=False):
 SECRET_KEY = env("DJANGO_SECRET_KEY", "dev-only-change-me-nsd-secret-key-0000000000")
 DEBUG = env_bool("DJANGO_DEBUG", True)
 ALLOWED_HOSTS = [h.strip() for h in env("DJANGO_ALLOWED_HOSTS", "localhost,127.0.0.1").split(",") if h.strip()]
+
+# Render sets this automatically (e.g. nsd-system.onrender.com)
+RENDER_HOST = env("RENDER_EXTERNAL_HOSTNAME", "")
+if RENDER_HOST:
+    ALLOWED_HOSTS.append(RENDER_HOST)
+CSRF_TRUSTED_ORIGINS = [f"https://{RENDER_HOST}"] if RENDER_HOST else []
 
 INSTALLED_APPS = [
     "django.contrib.admin",
@@ -43,11 +50,13 @@ INSTALLED_APPS = [
     "audit",
     "analytics",
     "chatbot",
+    "mediastore",
 ]
 
 MIDDLEWARE = [
     "corsheaders.middleware.CorsMiddleware",
     "django.middleware.security.SecurityMiddleware",
+    "whitenoise.middleware.WhiteNoiseMiddleware",
     "django.contrib.sessions.middleware.SessionMiddleware",
     "django.middleware.common.CommonMiddleware",
     "django.middleware.csrf.CsrfViewMiddleware",
@@ -78,7 +87,10 @@ WSGI_APPLICATION = "config.wsgi.application"
 # ---------------------------------------------------------------- Database
 # DB_ENGINE=mysql (default, for the real project) or sqlite (quick testing only)
 DB_ENGINE = env("DB_ENGINE", "mysql").lower()
-if DB_ENGINE == "sqlite":
+DATABASE_URL = env("DATABASE_URL", "")
+if DATABASE_URL:  # online (PostgreSQL)
+    DATABASES = {"default": dj_database_url.parse(DATABASE_URL, conn_max_age=60, conn_health_checks=True)}
+elif DB_ENGINE == "sqlite":
     DATABASES = {
         "default": {
             "ENGINE": "django.db.backends.sqlite3",
@@ -123,6 +135,19 @@ STATIC_ROOT = BASE_DIR / "staticfiles"
 MEDIA_URL = "/media/"
 MEDIA_ROOT = BASE_DIR / "media"
 MAX_PHOTO_MB = 5
+
+# The built React app. Django serves it, so one web service runs the whole system.
+FRONTEND_DIST = BASE_DIR.parent / "frontend" / "dist"
+if FRONTEND_DIST.exists():
+    WHITENOISE_ROOT = FRONTEND_DIST
+
+# Render's free disk is wiped on every restart, so online photos are kept in the database.
+MEDIA_IN_DB = env_bool("MEDIA_IN_DB", bool(DATABASE_URL))
+STORAGES = {
+    "default": {"BACKEND": "mediastore.storage.DatabaseStorage" if MEDIA_IN_DB
+                else "django.core.files.storage.FileSystemStorage"},
+    "staticfiles": {"BACKEND": "whitenoise.storage.CompressedStaticFilesStorage"},
+}
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 
 # ---------------------------------------------------------------- API
@@ -157,6 +182,7 @@ MAX_FAILED_LOGINS = int(env("MAX_FAILED_LOGINS", "3"))
 SECURE_CONTENT_TYPE_NOSNIFF = True
 X_FRAME_OPTIONS = "DENY"
 if not DEBUG:
+    SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
     SESSION_COOKIE_SECURE = True
     CSRF_COOKIE_SECURE = True
     SECURE_HSTS_SECONDS = 3600

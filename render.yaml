@@ -1,0 +1,26 @@
+services:
+  - type: web
+    name: nsd-system
+    runtime: python
+    plan: free
+    region: frankfurt
+    buildCommand: bash build.sh
+    startCommand: cd backend && gunicorn config.wsgi:application --bind 0.0.0.0:$PORT --workers 1 --threads 4 --timeout 120
+    healthCheckPath: /api/health/
+    envVars:
+      - key: DATABASE_URL
+        sync: false        # you paste the Neon connection string
+      - key: DEMO_PASSWORD
+        sync: false        # you choose the password for the demo users
+      - key: SEED_DEMO
+        value: "true"
+      - key: DJANGO_SECRET_KEY
+        generateValue: true
+      - key: DJANGO_DEBUG
+        value: "False"
+      - key: AI_PROVIDER
+        value: none
+      - key: PYTHON_VERSION
+        value: 3.12.8
+      - key: NODE_VERSION
+        value: 22.16.0
